@@ -12,11 +12,14 @@
 
 using namespace std;
 
-float screenWidth = 1280.0f;
-float screenHeight = 720.0f;
+float screenWidth = 800.0f;
+float screenHeight = 600.0f;
+
+
+
+const float G = 6.6743e-11;
 
 GLFWwindow* StartGLFW();
-void drawCircle(float centerX, float centerY, float radius, int res);
 
 class Object {
     public:
@@ -24,20 +27,37 @@ class Object {
     vector<float> position;
     vector<float> velocity;
     float radius;
-    Object(vector<float> position, vector<float> velocity, float radius) {
+    float mass;
+
+    Object(vector<float> position, vector<float> velocity, float mass, float radius = 15.0f) {
         this->position = position;
         this->velocity = velocity;
+        this->mass     = mass;
         this->radius   = radius;
     }
 
     void accelerate(float x, float y) {
-        this->velocity[0] += x;
-        this->velocity[1] += y;
+        this->velocity[0] += x; // gravity in x | +x -> right | -x -> left
+        this->velocity[1] += y; // gravity in y | +y -> up    | -y -> down
     };
     void updatePos() {
-        this->position[0] += this->velocity[0];
-        this->position[1] += this->velocity[1];
+        this->position[0] += this->velocity[0] / 1000.0f;
+        this->position[1] += this->velocity[1] / 1000.0f;
     };
+
+    void drawCircle(float r = 0.9f, float g = 0.4f, float b = 0.2f, int res = 50) {
+        // --- Draw a circle ---
+        glColor3f(r, g, b); // orange circle color
+        glBegin(GL_TRIANGLE_FAN);
+        glVertex2d(this->position[0], this->position[1]);
+        for (int i = 0; i <= res; ++i) {
+            float angle = 2.0f * M_PI * (static_cast<float>(i) / res);
+            float x = this->position[0] + cos(angle) * radius;
+            float y = this->position[1] + sin(angle) * radius;
+            glVertex2d(x, y);
+        }
+        glEnd();
+    }
 };
 
 int main() {
@@ -45,30 +65,45 @@ int main() {
     GLFWwindow* window = StartGLFW();
     if (!window) return -1;
 
-    float centerX = screenWidth / 2.0f;
-    float centerY = screenHeight / 2.0f;
-    float radius = 50.0f;
-    int res = 100;
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0, screenWidth, 0, screenHeight, -1, 1);
 
-    vector<float> position = {screenWidth / 2.0f, screenHeight};
-    vector<float> velocity = {0.0f, 0.0f};
+    vector<Object> objs = {
+        Object(vector<float>{100.0f, 300.0f}, vector<float>{0.0f, 1500.0f}, 7.35e22), // mass of the moon -> 7.35x10e22
+        Object(vector<float>{700.0f, 300.0f}, vector<float>{0.0f, -1500.0f}, 7.35e22)
+    };
 
     while(!glfwWindowShouldClose(window)) {
 
         // --- Rendering ---
-        glClearColor(0.12f, 0.12f, 0.12f, 1.0f);
+        glClearColor(0.09f, 0.09f, 0.09f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // --- draw the circle with function and position vector
-        drawCircle(position[0], position[1], 50.0f, 50);
-        position[0] += velocity[0];
-        position[1] += velocity[1];
-        velocity[0] += 9.81 / 20.0f;
-        velocity[1] += -9.81 / 20.0f;  
-        // position[1] -= 1.0f;                             // { velocity = dx/dt } dx -> change in distance | dt -> change in time
+        // --- Rendering Objects ---
+        for (auto& obj : objs) {
 
-        if (position[1] < 0 || position[1] > screenHeight) velocity[1] *= -0.95;
-        if (position[0] < 0 || position[0] > screenWidth) velocity[0] *= -0.95;
+            for (auto& obj2 : objs) {
+                if (&obj2 == &obj) continue;
+                float dx = obj2.position[0] - obj.position[0];
+                float dy = obj2.position[1] - obj.position[1];
+                float distance = sqrt(dx*dx+dy*dy);
+                vector<float> direction = {dx / distance, dy / distance};
+                distance *= 1000;
+
+                float Gforce = (G * obj.mass * obj2.mass) / (distance*distance);
+                float acc1 = Gforce / obj.mass;
+
+                vector<float> acc = {acc1 * direction[0], acc1 * direction[1]};
+                obj.accelerate(acc[0], acc[1]);
+            }
+
+            obj.updatePos();
+            obj.drawCircle();
+
+            if (obj.position[1] < 0 || obj.position[1] > screenHeight) obj.velocity[1] *= -0.95f;
+            if (obj.position[0] < 0 || obj.position[0] > screenWidth) obj.velocity[0] *= -0.95f;
+        }
 
         glfwSwapBuffers(window); // swap buffers front back
         glfwPollEvents();        // poll envents (inputs)
@@ -94,25 +129,6 @@ GLFWwindow* StartGLFW() {
         return nullptr;
     }
     glfwMakeContextCurrent(window);
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    glOrtho(0, screenWidth, 0, screenHeight, -1, 1);
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
 
     return window;
-}
-
-void drawCircle(float centerX, float centerY, float radius, int res) {
-    // --- Draw a circle ---
-    glColor3f(0.9f, 0.4f, 0.2f); // orange circle color
-    glBegin(GL_TRIANGLE_FAN);
-    glVertex2d(centerX, centerY);
-    for (int i = 0; i <= res; ++i) {
-        float angle = 2.0f * M_PI * (static_cast<float>(i) / res);
-        float x = centerX + cos(angle) * radius;
-        float y = centerY + sin(angle) * radius;
-        glVertex2d(x, y);
-    }
-    glEnd();
 }

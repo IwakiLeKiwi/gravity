@@ -4,7 +4,7 @@ CFLAGS = -I./include -L./lib
 TARGET = build/gravity.exe
 LIB = -lGLEW32 -lopengl32 -lglfw3 -lgdi32
 
-SOURCES = src/*.cpp
+SOURCES = src/main.cpp
 
 all: $(TARGET)
 
